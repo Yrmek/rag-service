@@ -1,0 +1,87 @@
+name: CI Pipeline
+
+on:
+  workflow_dispatch:
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      ml: ${{ steps.filter.outputs.ml }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+            ml:
+              - 'ml/**'
+
+  backend-ci:
+    needs: changes
+    if: ${{ needs.changes.outputs.backend == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: 'backend/go.mod'
+          cache: false
+
+      - name: Lint
+        uses: golangci/golangci-lint-action@v6
+        with:
+          working-directory: backend
+          version: latest
+
+      - name: Docker build
+        run: |
+          cd backend
+          docker build -t test-backend .
+
+  ml-ci:
+    needs: changes
+    if: ${{ needs.changes.outputs.ml == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: false
+
+      - name: Install dependencies
+        run: |
+          cd ml
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt ruff mypy
+
+      - name: Lint and type check
+        run: |
+          cd ml
+          ruff check .
+          mypy .
+
+  ci-success:
+    needs: [backend-ci, ml-ci]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify checks
+        run: |
+          if [[ "${{ needs.backend-ci.result }}" == "failure" || "${{ needs.backend-ci.result }}" == "cancelled" ]]; then
+            echo "Backend check failed."
+            exit 1
+          fi
+          if [[ "${{ needs.ml-ci.result }}" == "failure" || "${{ needs.ml-ci.result }}" == "cancelled" ]]; then
+            echo "ML check failed."
+            exit 1
+          fi
+          echo "Success."

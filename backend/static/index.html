@@ -1,0 +1,1351 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0" />
+    <title>Ассистент для абитуриентов</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
+    <style>
+        :root {
+            --bg-main: #fdfdfd;
+            --text-main: #0d0d0d;
+            --text-muted: #9a9a9a;
+            --text-secondary: #6b6b6b;
+            --bg-user-msg: #f0f0f0;
+            --border-color: #e5e5e5;
+            --bg-composer: #f8f8f8;
+            --composer-ring: #e5e5e5;
+            --composer-ring-focus: #d0d0d0;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #ffffff;
+            color: var(--text-main);
+            height: 100%;
+        }
+        body {
+            font-family: inherit;
+            background: transparent;
+            color: var(--text-main);
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Header */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 24px;
+            background-color: rgba(255,255,255,0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(229,231,235,0.5);
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%;
+            z-index: 100;
+        }
+        .brand-btn {
+            display: flex; align-items: center; gap: 12px;
+            font-weight: 700; font-size: 1.25rem; color: #111827;
+            background: transparent; border: none; padding: 0;
+            cursor: pointer; transition: opacity 0.2s ease;
+            font-family: inherit;
+        }
+        .brand-btn:hover { opacity: 0.7; }
+        .brand-btn img.logo {
+            transition: all 0.3s ease;
+            transform: scale(1.5);
+            transform-origin: left center;
+            margin-right: 14px;
+            object-fit: contain;
+            border-radius: 4px;
+        }
+
+        .header-actions { display: flex; gap: 8px; align-items: center; }
+        .icon-btn {
+            display: flex; align-items: center; justify-content: center;
+            width: 36px; height: 36px; border-radius: 50%;
+            background: transparent; border: 1px solid var(--border-color);
+            color: #4b5563; cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+        }
+        .icon-btn:hover { background: #f3f4f6; color: #111827; border-color: #d1d5db; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.08); transform: translateY(-1px); }
+        .dropdown { position: relative; display: flex; }
+        .menu-btn {
+            display: flex; align-items: center; justify-content: center;
+            background: transparent; border: none; color: #4b5563;
+            width: 36px; height: 36px; border-radius: 50%;
+            cursor: pointer; transition: all 0.2s ease;
+        }
+        .menu-btn:hover { background-color: #f3f4f6; color: #111827; }
+        .dropdown-content {
+            display: none;
+            position: absolute;
+            right: 0; top: calc(100% + 8px);
+            background-color: rgba(255,255,255,0.97);
+            backdrop-filter: blur(12px);
+            min-width: 220px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.08), 0 0 0 1px rgba(229,231,235,0.8);
+            border-radius: 12px;
+            z-index: 200; overflow: hidden;
+            flex-direction: column;
+            padding: 6px;
+        }
+        .dropdown-content.show { display: flex; animation: dropFadeIn 0.18s ease-out forwards; }
+        @keyframes dropFadeIn {
+            from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+            to   { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .dropdown-item {
+            display: flex; align-items: center; gap: 10px;
+            color: #374151; padding: 10px 14px;
+            font-size: 0.95rem; font-weight: 500;
+            border-radius: 8px; border: none;
+            background: transparent; cursor: pointer;
+            text-align: left; transition: all 0.15s ease;
+            width: 100%; font-family: inherit;
+        }
+        .dropdown-item svg { flex-shrink: 0; }
+        .dropdown-item:hover { background-color: #f3f4f6; color: #111827; }
+        .dropdown-divider { height: 1px; background: var(--border-color); margin: 4px 8px; }
+
+        /* Chat viewport */
+        .chat-viewport {
+            flex-grow: 1; overflow-y: auto;
+            display: flex; flex-direction: column;
+            position: relative; padding-bottom: 20px;
+            z-index: 20;
+        }
+
+        /* Empty state */
+        .empty-state {
+            flex: 1; display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            width: 90%; max-width: 600px;
+            margin: 0 auto; padding: 24px 0 16px;
+            text-align: center;
+            animation: fadeInUp 0.6s ease-out;
+        }
+        .empty-state-inner { display: flex; flex-direction: column; align-items: center; width: 100%; }
+        .empty-state h1 { font-size: 2.2rem; font-weight: 500; margin-bottom: 16px; color: var(--text-main); }
+        .empty-state p { font-size: 1.1rem; color: var(--text-secondary); line-height: 1.6; }
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Messages */
+        .chat-messages { display: flex; flex-direction: column; width: 100%; max-width: 48rem; margin: 0 auto; padding: 100px 16px 20px 16px; }
+        .message-group { position: relative; margin-bottom: 12px; display: flex; flex-direction: column; width: 100%; }
+        .message-group.user { align-items: flex-end; }
+        .message-group.assistant { align-items: flex-start; }
+        .msg-bubble-user { max-width: 90%; border-radius: 1.5rem; border-bottom-right-radius: 0.5rem; border: 1px solid var(--border-color); background-color: var(--bg-user-msg); padding: 12px 18px; color: var(--text-main); font-size: 1rem; line-height: 1.5; word-wrap: break-word; }
+        .msg-content-assistant { width: 100%; font-size: 1rem; line-height: 1.6; color: var(--text-main); word-wrap: break-word; padding: 8px 0; }
+        .msg-content-assistant p { margin-bottom: 0.75rem; }
+        .msg-content-assistant p:last-child { margin-bottom: 0; }
+        .msg-content-assistant ul, .msg-content-assistant ol { margin-bottom: 0.75rem; padding-left: 1.5rem; }
+        .msg-content-assistant li { margin-bottom: 0.25rem; }
+        .msg-content-assistant pre { background: var(--bg-composer); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; overflow-x: auto; margin: 0.5rem 0; font-family: monospace; font-size: 0.85em; }
+        .msg-content-assistant code { background: var(--bg-composer); padding: 2px 4px; border-radius: 4px; font-family: monospace; font-size: 0.9em; }
+        .table-wrapper { width: 100%; overflow-x: auto; margin: 12px 0; border: 1px solid var(--border-color); border-radius: 8px; }
+        .msg-content-assistant table { width: 100%; border-collapse: collapse; font-size: 0.95rem; text-align: left; }
+        .msg-content-assistant th, .msg-content-assistant td { padding: 8px 12px; border-bottom: 1px solid var(--border-color); }
+        .msg-content-assistant th { background-color: var(--bg-composer); font-weight: 600; }
+
+        /* Status indicator */
+        .status-action {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            font-style: italic;
+            padding: 6px 0;
+            animation: fadeIn 0.3s ease;
+        }
+        .status-spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid var(--border-color);
+            border-top-color: var(--text-secondary);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* History loader */
+        .history-loader { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 12px 0 4px; }
+        .loader-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); animation: bounce 1.2s infinite ease-in-out; }
+        .loader-dot:nth-child(2) { animation-delay: 0.2s; }
+        .loader-dot:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes bounce { 0%, 80%, 100% { transform: scale(0.7); opacity: 0.5; } 40% { transform: scale(1); opacity: 1; } }
+
+        /* Composer */
+        .composer-wrapper { width: 100%; max-width: 48rem; margin: 0 auto; padding: 12px 16px 16px; flex-shrink: 0; position: sticky; bottom: 0; background: transparent; z-index: 100; }
+        .composer-inner {
+            position: relative;
+            border-radius: 1.5rem;
+            background-color: var(--bg-composer);
+            border: 1px solid var(--composer-ring);
+            box-shadow: 0 0 0px rgba(66, 133, 244, 0);
+            transition: border-color 0.2s ease, box-shadow 0.8s ease-in-out;
+            z-index: 1;
+        }
+        .composer-inner:focus-within { border-color: var(--composer-ring-focus); }
+        .composer-inner.initial-glow { box-shadow: 0 0 90px 10px rgba(0, 97, 255, 0.45); }
+        .composer-inner.initial-glow:focus-within { box-shadow: 0 0 100px 14px rgba(14, 94, 227, 0.65); }
+
+        .composer-controls { display: flex; align-items: flex-end; gap: 8px; padding: 10px 16px; }
+        textarea { flex-grow: 1; min-width: 0; resize: none; background: transparent; border: none; outline: none; color: var(--text-main); font-size: 1rem; line-height: 1.45; padding: 0 8px 0 0; margin: 5px 0; max-height: 140px; overflow-y: auto; font-family: inherit; }
+        textarea::placeholder { color: var(--text-muted); }
+        textarea::-webkit-scrollbar { width: 6px; }
+        textarea::-webkit-scrollbar-track { background: transparent; }
+        textarea::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 10px; }
+        .send-wrapper { position: relative; width: 34px; height: 34px; border-radius: 50%; background-color: var(--text-main); color: white; flex-shrink: 0; }
+        .send-btn { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border: none; background: transparent; color: inherit; cursor: pointer; border-radius: 50%; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+        .char-counter { text-align: right; font-size: 0.75rem; color: var(--text-muted); margin-top: 6px; padding-right: 16px; }
+        .disclaimer { text-align: center; font-size: 0.75rem; color: var(--text-muted); padding-top: 8px; }
+
+        /* Bulb button */
+        .bulb-btn {
+            display: flex; align-items: center; justify-content: center;
+            width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+            background: transparent; border: 1px solid var(--border-color);
+            color: #6b7280; cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .bulb-btn:hover { background: #fefce8; border-color: #fde68a; color: #d97706; }
+        .bulb-btn.active { background: #fefce8; border-color: #fde68a; color: #d97706; }
+
+        /* FAQ popup */
+        .faq-popup {
+            position: absolute;
+            bottom: calc(100% + 10px);
+            left: 16px; right: 16px;
+            background: rgba(255,255,255,0.97);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.10), 0 0 0 1px rgba(229,231,235,0.6);
+            overflow: hidden;
+            display: none;
+            animation: faqFadeIn 0.18s ease-out forwards;
+            z-index: 50;
+            touch-action: pan-y;
+        }
+        .faq-popup.show { display: block; }
+        @keyframes faqFadeIn {
+            from { opacity: 0; transform: translateY(8px) scale(0.98); }
+            to   { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .faq-popup-header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 10px 14px 6px;
+            font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.6px; color: var(--text-muted);
+        }
+        .faq-popup-dots { display: flex; gap: 4px; align-items: center; }
+        .faq-popup-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--border-color); transition: background 0.2s; }
+        .faq-popup-dot.active { background: #d97706; }
+        .faq-popup-body { padding: 4px 14px 10px; overflow: hidden; }
+        .faq-card-slide { transition: transform 0.28s cubic-bezier(0.4,0,0.2,1), opacity 0.22s ease; }
+        .faq-card-slide.slide-out-left  { transform: translateX(-40px); opacity: 0; }
+        .faq-card-slide.slide-out-right { transform: translateX(40px);  opacity: 0; }
+        .faq-card-slide.slide-in-left   { transform: translateX(40px);  opacity: 0; }
+        .faq-card-slide.slide-in-right  { transform: translateX(-40px); opacity: 0; }
+        .faq-popup-card {
+            display: flex; justify-content: space-between; align-items: center;
+            gap: 10px; width: 100%; text-align: left;
+            background: var(--bg-composer);
+            border: 1px solid var(--border-color);
+            border-radius: 12px; padding: 12px 14px;
+            font-size: 0.95rem; font-weight: 500; color: var(--text-main);
+            cursor: pointer; transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+            font-family: inherit;
+        }
+        .faq-popup-card:hover { background: #fff; border-color: #d1d5db; box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+        .faq-popup-card span { flex: 1; line-height: 1.4; }
+        .faq-popup-card svg { flex-shrink: 0; opacity: 0.5; }
+        .faq-popup-nav { display: flex; align-items: center; justify-content: space-between; padding: 0 14px 12px; }
+        .faq-nav-btn {
+            display: flex; align-items: center; justify-content: center;
+            width: 28px; height: 28px; border-radius: 50%;
+            background: transparent; border: 1px solid var(--border-color);
+            color: #6b7280; cursor: pointer; transition: all 0.15s;
+            font-family: inherit;
+        }
+        .faq-nav-btn:hover { background: var(--bg-composer); border-color: #d1d5db; color: #111827; }
+        .faq-nav-btn:disabled { opacity: 0.3; cursor: default; }
+
+        /* Modals */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000; display: flex; align-items: center; justify-content: center; }
+        .modal-content { background: var(--bg-main); width: 90%; max-width: 500px; border-radius: 1rem; padding: 24px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); max-height: 85vh; overflow-y: auto; }
+        .modal-header-wrapper { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .modal-header { font-size: 1.5rem; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+        .close-modal-btn { background: transparent; border: none; cursor: pointer; font-size: 1.2rem; color: #9ca3af; transition: color 0.2s; }
+        .close-modal-btn:hover { color: #111827; }
+        .btn { padding: 10px 20px; border-radius: 8px; border: none; cursor: pointer; font-size: 1rem; transition: 0.2s; font-family: inherit; }
+        .btn-cancel { background: transparent; border: 1px solid var(--border-color); color: var(--text-main); }
+        .btn-submit { background: var(--text-main); color: white; }
+        .btn-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* Test modal */
+        .test-progress-text { font-size: 0.875rem; color: #6b7280; margin-bottom: 8px; font-weight: 500; }
+        .test-progress-bar { height: 6px; background-color: #f3f4f6; border-radius: 9999px; margin-bottom: 24px; overflow: hidden; }
+        .test-progress-fill { height: 100%; background-color: #111827; border-radius: 9999px; transition: width 0.3s ease; }
+        .test-question { margin-bottom: 24px; }
+        .test-question-title { font-weight: 500; margin-bottom: 12px; font-size: 1.1rem; }
+        .test-option { display: block; padding: 12px; border: 1px solid var(--border-color); border-radius: 8px; margin-bottom: 8px; cursor: pointer; transition: 0.2s; }
+        .test-option:hover { background: var(--bg-composer); }
+        .test-option input { margin-right: 8px; }
+        .test-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
+
+        /* Timeline modal */
+        .timeline-list { display: flex; flex-direction: row; overflow-x: auto; padding: 40px 16px 20px 16px; gap: 24px; position: relative; scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; scroll-behavior: smooth; outline: none; }
+        .timeline-list::-webkit-scrollbar { height: 8px; }
+        .timeline-list::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 4px; }
+        .timeline-item { position: relative; min-width: 260px; max-width: 300px; flex-shrink: 0; display: flex; flex-direction: column; }
+        .timeline-item::before { content: ''; position: absolute; top: 6px; left: 27px; width: calc(100% + 24px); height: 2px; background-color: var(--border-color); z-index: 1; }
+        .timeline-item:last-child::before { display: none; }
+        .timeline-dot { position: absolute; top: 0; left: 20px; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; background-color: var(--bg-main); border: 3px solid var(--text-main); z-index: 2; }
+        .timeline-content { margin-top: 24px; background-color: var(--bg-composer); border: 1px solid var(--border-color); border-radius: 10px; padding: 16px; box-shadow: 0 4px 14px rgba(0,0,0,0.06); transition: transform 0.3s ease, box-shadow 0.3s ease; }
+        .timeline-content:hover { transform: translateY(-4px); box-shadow: 0 10px 24px rgba(10,52,112,0.1); }
+        .timeline-date { font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 6px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+        .timeline-title { font-size: 1.05rem; font-weight: 600; color: var(--text-main); margin-bottom: 8px; line-height: 1.3; }
+        .timeline-desc { font-size: 0.9rem; color: var(--text-muted); line-height: 1.5; }
+
+        /* Citations */
+        .citation-wrapper {
+            position: relative;
+            display: inline;
+            cursor: pointer;
+            margin: 0 2px;
+        }
+        .citation-badge {
+            background-color: var(--bg-composer);
+            color: var(--text-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            padding: 1px 5px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            line-height: 1;
+            vertical-align: super;
+            transition: all 0.2s ease;
+        }
+        .citation-wrapper:hover .citation-badge {
+            background-color: #e5e7eb;
+            color: var(--text-main);
+            border-color: #d1d5db;
+        }
+        .citation-popover {
+            --arrow-left: 50%;
+            position: fixed;
+            width: max-content;
+            max-width: min(260px, calc(100vw - 20px));
+            background: rgba(255, 255, 255, 0.98);
+            backdrop-filter: blur(8px);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 10px 12px 10px 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            z-index: 9999;
+            display: none;
+            flex-direction: column;
+            gap: 6px;
+            text-align: left;
+            font-family: inherit;
+        }
+        .citation-popover::after {
+            content: ''; position: absolute; top: calc(100% - 1px); left: var(--arrow-left, 50%); transform: translateX(-50%);
+            border-width: 6px; border-style: solid;
+            border-color: var(--border-color) transparent transparent transparent;
+        }
+        .citation-popover.visible {
+            display: flex;
+            animation: dropFadeIn 0.15s ease-out forwards;
+        }
+        .citation-title {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-main);
+            white-space: normal;
+            word-wrap: break-word;
+            line-height: 1.3;
+        }
+        .citation-url {
+            display: block;
+            font-size: 0.75rem;
+            color: #2563eb;
+            text-decoration: none;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .citation-url:hover { text-decoration: underline; }
+
+        /* Scores modal */
+        .mode-switcher { display: flex; gap: 4px; background: var(--bg-composer); border-radius: 10px; padding: 3px; margin-bottom: 14px; width: fit-content; }
+        .mode-btn { display: flex; align-items: center; gap: 6px; padding: 6px 16px; border-radius: 8px; border: none; background: transparent; color: var(--text-secondary); font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: all 0.18s ease; white-space: nowrap; font-family: inherit; }
+        .mode-btn.active { background: #fff; color: var(--text-main); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+        .refresh-dot { width: 6px; height: 6px; border-radius: 50%; background: #16a34a; animation: pulse 1.2s infinite; flex-shrink: 0; }
+        @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.7); } }
+        .scale-switcher { display: flex; gap: 4px; margin-bottom: 14px; }
+        .scale-btn { padding: 4px 12px; border-radius: 6px; border: 1px solid var(--border-color); background: transparent; color: var(--text-secondary); font-size: 0.78rem; font-weight: 600; cursor: pointer; transition: all 0.15s ease; font-family: inherit; }
+        .scale-btn.active { background: var(--text-main); color: #fff; border-color: var(--text-main); }
+        .scores-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+        .scores-tab { padding: 5px 14px; border-radius: 9999px; border: 1px solid var(--border-color); background: transparent; color: var(--text-secondary); font-size: 0.83rem; font-weight: 600; cursor: pointer; transition: all 0.15s ease; font-family: inherit; }
+        .scores-tab:hover { background: var(--bg-composer); color: var(--text-main); }
+        .scores-tab.active { background: var(--text-main); color: #fff; border-color: var(--text-main); }
+        .program-title { font-size: 0.97rem; font-weight: 600; color: var(--text-main); margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .legend-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+        .legend { display: flex; align-items: center; gap: 14px; font-size: 0.82rem; color: var(--text-secondary); }
+        .legend-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+        .budget-dot-color { background: #111827; }
+        .paid-dot-color   { background: #9ca3af; }
+        .updated-at { font-size: 0.75rem; color: var(--text-muted); }
+        .chart-wrap { width: 100%; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-composer); padding: 0; margin-bottom: 14px; min-height: 80px; position: relative; overflow: hidden; }
+        .chart-scroll-box { width: 100%; }
+        .chart-scroll-active { overflow-x: auto; max-width: 100%; }
+        .grid-line { stroke: #e5e7eb; stroke-width: 1; }
+        .y-axis-fixed-overlay { position: absolute; top: 0; left: 0; z-index: 3; pointer-events: none; background: linear-gradient(to right, var(--bg-composer) 68%, transparent 100%); border-radius: 12px 0 0 12px; }
+        .html-tip { position: absolute; pointer-events: none; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 7px 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.12); white-space: nowrap; z-index: 10; transform: translateX(-50%); display: none; }
+        .html-tip-main { font: 600 12px/1.4 Arial,sans-serif; color: #111827; }
+        .html-tip-sub  { font: 400 11px/1.4 Arial,sans-serif; color: #6b7280; margin-top: 2px; }
+        .summary-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .summary-card { border-radius: 12px; padding: 13px 16px; border: 1px solid var(--border-color); background: var(--bg-composer); }
+        .summary-label { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px; }
+        .summary-ts { font-weight: 400; font-size: 0.7rem; text-transform: none; letter-spacing: 0; color: var(--text-muted); }
+        .summary-value { font-size: 1.9rem; font-weight: 700; line-height: 1.1; }
+        .budget-value { color: #111827; }
+        .paid-value   { color: #6b7280; }
+        .summary-delta { font-size: 0.76rem; margin-top: 4px; color: var(--text-muted); }
+        .delta-up   { color: #16a34a; }
+        .delta-down { color: #dc2626; }
+        .state-msg { padding: 40px 0; text-align: center; color: var(--text-secondary); font-size: 0.95rem; }
+        .state-error { color: #ef4444; }
+
+        @media (max-width: 640px) {
+            .empty-state { overflow-y: auto; min-height: 0; padding-top: 24px; padding-bottom: 24px; }
+            .empty-state h1 { font-size: 1.6rem; }
+            .empty-state p  { font-size: 0.95rem; }
+        }
+        @media (max-width: 480px) {
+            .header { padding: 10px 12px; }
+            .brand-btn { font-size: 1.05rem; gap: 6px; }
+            .brand-btn img.logo { width: 26px; height: 26px; margin-right: 14px; transform: scale(1.6); }
+            .header-actions { gap: 4px; }
+            .icon-btn, .menu-btn { width: 32px; height: 32px; }
+            .summary-value { font-size: 1.5rem; }
+            .mode-btn { padding: 6px 10px; font-size: 0.82rem; }
+        }
+    </style>
+</head>
+<body>
+
+<header class="header">
+    <button class="brand-btn" id="brandBtn" title="На главную">
+        <img class="logo" id="brandIcon" src="logo.jpg" alt="Логотип РФиКТ" width="50" height="50">
+        <span>TesseRAF</span>
+    </button>
+
+    <div class="header-actions">
+        <button class="icon-btn" id="newChatBtn" title="Новый диалог">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9"/>
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+            </svg>
+        </button>
+
+        <div class="dropdown" id="mainDropdown">
+            <button class="menu-btn" id="menuBtn" title="Меню">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <circle cx="12" cy="5"  r="1.2" fill="currentColor" stroke="none"/>
+                    <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/>
+                    <circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/>
+                </svg>
+            </button>
+            <div class="dropdown-content" id="burgerDropdown">
+                <button class="dropdown-item" id="menuOpenTest">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                    Профориентация
+                </button>
+                <button class="dropdown-item" id="menuOpenTimeline">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    Важные даты
+                </button>
+                <div class="dropdown-divider"></div>
+                <button class="dropdown-item" id="menuOpenScores">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                    Проходные баллы
+                </button>
+            </div>
+        </div>
+    </div>
+</header>
+
+<div class="chat-viewport" id="chatViewport">
+    <div class="empty-state" id="emptyState" style="display:none">
+        <div class="empty-state-inner">
+            <h1>Здравствуйте!</h1>
+            <p>Я ваш персональный ассистент. Задайте мне вопрос о поступлении, направлениях обучения или проходных баллах в этом году.</p>
+        </div>
+    </div>
+    <div class="chat-messages" id="chatContainer" style="display:none"></div>
+</div>
+
+<div class="composer-wrapper" style="position:relative">
+    <div class="faq-popup" id="faqPopup">
+        <div class="faq-popup-header">
+            <span>Частые вопросы</span>
+            <div class="faq-popup-dots" id="faqDots"></div>
+        </div>
+        <div class="faq-popup-body">
+            <div class="faq-card-slide" id="faqCardSlide">
+                <button class="faq-popup-card" id="faqPopupCard">
+                    <span id="faqPopupText">Загрузка...</span>
+                </button>
+            </div>
+        </div>
+        <div class="faq-popup-nav">
+            <button class="faq-nav-btn" id="faqPrev" title="Предыдущий">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <button class="faq-nav-btn" id="faqNext" title="Следующий">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+        </div>
+    </div>
+    <div id="faqGrid" style="display:none"></div>
+
+    <div class="composer-inner" id="composerInner">
+        <div class="composer-controls">
+            <button class="bulb-btn" id="bulbBtn" title="Частые вопросы">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9 21h6"/><path d="M12 3C8.686 3 6 5.686 6 9c0 2.09 1.01 3.94 2.563 5.102L9 17h6l.437-2.898C16.99 12.94 18 11.09 18 9c0-3.314-2.686-6-6-6z"/>
+                </svg>
+            </button>
+            <textarea id="queryInput" rows="1" maxlength="1000" placeholder="Задайте ваш вопрос..."></textarea>
+            <div class="send-wrapper">
+                <button id="sendBtn" class="send-btn">
+                    <svg id="sendIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="12" y1="19" x2="12" y2="5"/>
+                        <polyline points="5 12 12 5 19 12"/>
+                    </svg>
+                    <svg id="stopIcon" style="display:none" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                        <rect x="5" y="5" width="14" height="14" rx="2"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="char-counter" id="charCounter">0 / 1000</div>
+    <p class="disclaimer"> TesseRAF — AI-агент, он может допускать ошибки. Проверяйте информацию.</p>
+</div>
+
+<div id="testModal" class="modal-overlay" style="display:none">
+    <div class="modal-content">
+        <div class="modal-header-wrapper">
+            <div class="modal-header">Профориентация</div>
+            <button class="close-modal-btn" id="closeTestBtn">&#x2715;</button>
+        </div>
+        <div class="test-progress-text" id="testProgressText">Вопрос 1 из 1</div>
+        <div class="test-progress-bar"><div class="test-progress-fill" id="testProgressFill" style="width:0%"></div></div>
+        <div id="testForm"></div>
+        <div class="test-actions">
+            <button id="prevTestBtn" class="btn btn-cancel">Назад</button>
+            <div style="flex-grow:1"></div>
+            <button id="nextTestBtn" class="btn btn-submit" disabled>Далее</button>
+            <button id="submitTestBtn" class="btn btn-submit" style="display:none" disabled>Отправить</button>
+        </div>
+    </div>
+</div>
+
+<div id="timelineModal" class="modal-overlay" style="display:none">
+    <div class="modal-content" style="max-width:800px">
+        <div class="modal-header-wrapper">
+            <div class="modal-header">Важные даты</div>
+            <button class="close-modal-btn" id="closeTimelineBtn">&#x2715;</button>
+        </div>
+        <div id="timelineList"><p>Загрузка...</p></div>
+    </div>
+</div>
+
+<div id="scoresModal" class="modal-overlay" style="display:none">
+    <div class="modal-content" style="max-width:540px">
+        <div class="modal-header-wrapper">
+            <div class="modal-header">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                Проходные баллы
+            </div>
+            <button class="close-modal-btn" id="closeScoresBtn">&#x2715;</button>
+        </div>
+        <div id="scoresBody"><div class="state-msg">Загрузка данных...</div></div>
+    </div>
+</div>
+
+<script>
+    const STORAGE_KEY    = 'rag_session_id';
+    const MAGIC_PROMPT   = 'Я прошел профориентационный тест, проанализируй мои результаты и дай карьерную рекомендацию';
+    const DRAFT_KEY      = 'draft_test_answers';
+    const STEP_KEY       = 'draft_test_step';
+    const MODAL_OPEN_KEY = 'draft_modal_open';
+    const PAGE_SIZE      = 20;
+    const FALLBACK_FAQ   = [
+        'Какие проходные баллы были в прошлом году?',
+        'Кому предоставляется общежитие?',
+        'Какие документы нужны для поступления?',
+        'Кем я смогу работать после выпуска?'
+    ];
+    const SHORT_NAMES = {
+        'Прикладная математика и информатика': 'ПМиИ',
+        'Информационные системы и высшее образование': 'ИСиТ',
+        'Программная инженерия': 'ПИ',
+        'Компьютерная безопасность': 'КБ',
+    };
+    const shortName = n => SHORT_NAMES[n] || n.split(' ').map(w=>w[0]).join('').toUpperCase();
+
+    let currentSessionId = localStorage.getItem(STORAGE_KEY) || null;
+    let isStreaming = false;
+    let abortController = null;
+    let dbOffset = 0, hasMoreHistory = true, isLoadingHistory = false;
+
+    const chatViewport  = document.getElementById('chatViewport');
+    const chatContainer = document.getElementById('chatContainer');
+    const emptyState    = document.getElementById('emptyState');
+    const queryInput    = document.getElementById('queryInput');
+    const charCounter   = document.getElementById('charCounter');
+    const sendBtn       = document.getElementById('sendBtn');
+    const sendIcon      = document.getElementById('sendIcon');
+    const stopIcon      = document.getElementById('stopIcon');
+    const brandIcon     = document.getElementById('brandIcon');
+    const composerInner = document.getElementById('composerInner');
+
+    marked.setOptions({ breaks: true });
+
+    window.addEventListener('DOMContentLoaded', async () => {
+        loadFAQ();
+        if (currentSessionId) {
+            showChatMode();
+            await loadInitialHistory();
+        } else {
+            showEmptyMode();
+        }
+        if (localStorage.getItem(MODAL_OPEN_KEY) === 'true') openTestModal();
+        queryInput.focus();
+    });
+
+    function showEmptyMode() {
+        emptyState.style.display = 'flex';
+        chatContainer.style.display = 'none';
+        queryInput.value = '';
+        charCounter.textContent = '0 / 1000';
+        if (composerInner) {
+            composerInner.classList.add('initial-glow');
+        }
+    }
+
+    function showChatMode() {
+        emptyState.style.display = 'none';
+        chatContainer.style.display = 'flex';
+        if (composerInner) {
+            composerInner.classList.remove('initial-glow');
+        }
+    }
+
+    let faqList = [];
+    let faqIndex = 0;
+    let faqPopupOpen = false;
+
+    const faqPopup    = document.getElementById('faqPopup');
+    const faqPopupCard= document.getElementById('faqPopupCard');
+    const faqPopupText= document.getElementById('faqPopupText');
+    const faqCardSlide= document.getElementById('faqCardSlide');
+    const faqDotsEl   = document.getElementById('faqDots');
+    const faqPrevBtn  = document.getElementById('faqPrev');
+    const faqNextBtn  = document.getElementById('faqNext');
+    const bulbBtn     = document.getElementById('bulbBtn');
+
+    async function loadFAQ() {
+        let list = FALLBACK_FAQ;
+        try {
+            const res = await fetch('/api/v1/suggestions');
+            if (res.ok) { const d = await res.json(); if (Array.isArray(d) && d.length) list = d; }
+        } catch(e) {}
+        faqList = list;
+        renderFaqDots();
+        renderFaqCard();
+    }
+
+    function renderFaqDots() {
+        faqDotsEl.innerHTML = faqList.map((_, i) =>
+            `<div class="faq-popup-dot${i === faqIndex ? ' active' : ''}"></div>`
+        ).join('');
+    }
+
+    function renderFaqCard() {
+        if (!faqList.length) return;
+        faqPopupText.textContent = faqList[faqIndex];
+        faqPrevBtn.disabled = faqIndex === 0;
+        faqNextBtn.disabled = faqIndex === faqList.length - 1;
+        renderFaqDots();
+    }
+
+    function goFaq(delta) {
+        const next = faqIndex + delta;
+        if (next < 0 || next >= faqList.length) return;
+        const outClass = delta > 0 ? 'slide-out-left' : 'slide-out-right';
+        const inClass  = delta > 0 ? 'slide-in-left'  : 'slide-in-right';
+        faqCardSlide.classList.add(outClass);
+        setTimeout(() => {
+            faqIndex = next;
+            faqPopupText.textContent = faqList[faqIndex];
+            faqPrevBtn.disabled = faqIndex === 0;
+            faqNextBtn.disabled = faqIndex === faqList.length - 1;
+            renderFaqDots();
+            faqCardSlide.classList.remove(outClass);
+            faqCardSlide.classList.add(inClass);
+            void faqCardSlide.offsetWidth;
+            faqCardSlide.classList.remove(inClass);
+        }, 150);
+    }
+
+    function toggleFaqPopup() {
+        faqPopupOpen = !faqPopupOpen;
+        if (faqPopupOpen) {
+            faqPopup.classList.add('show');
+            bulbBtn.classList.add('active');
+        } else {
+            faqPopup.classList.remove('show');
+            bulbBtn.classList.remove('active');
+        }
+    }
+
+    function closeFaqPopup() {
+        faqPopupOpen = false;
+        faqPopup.classList.remove('show');
+        bulbBtn.classList.remove('active');
+    }
+
+    bulbBtn.addEventListener('click', e => { e.stopPropagation(); toggleFaqPopup(); });
+    faqPrevBtn.addEventListener('click', e => { e.stopPropagation(); goFaq(-1); });
+    faqNextBtn.addEventListener('click', e => { e.stopPropagation(); goFaq(+1); });
+
+    faqPopupCard.addEventListener('click', () => {
+        if (isStreaming || !faqList.length) return;
+        const q = faqList[faqIndex];
+        closeFaqPopup();
+        showChatMode();
+        askQuestion(q);
+    });
+
+    document.addEventListener('click', e => {
+        if (faqPopupOpen && !faqPopup.contains(e.target) && e.target !== bulbBtn) {
+            closeFaqPopup();
+        }
+    });
+
+    (function() {
+        let startX = null, dragging = false;
+        faqPopup.addEventListener('touchstart', e => {
+            startX = e.touches[0].clientX;
+            dragging = false;
+        }, {passive:true});
+        faqPopup.addEventListener('touchmove', e => {
+            if (startX === null) return;
+            const dx = e.touches[0].clientX - startX;
+            if (Math.abs(dx) > 8) {
+                dragging = true;
+                const clamped = Math.max(-36, Math.min(36, dx * 0.55));
+                const op = Math.max(0.5, 1 - Math.abs(dx) / 200);
+                faqCardSlide.style.transform = `translateX(${clamped}px)`;
+                faqCardSlide.style.opacity = op;
+            }
+        }, {passive:true});
+        faqPopup.addEventListener('touchend', e => {
+            if (startX === null) return;
+            const dx = e.changedTouches[0].clientX - startX;
+            faqCardSlide.style.transform = '';
+            faqCardSlide.style.opacity = '';
+            if (dragging && Math.abs(dx) > 44) goFaq(dx < 0 ? 1 : -1);
+            startX = null; dragging = false;
+        }, {passive:true});
+    })();
+
+    async function loadInitialHistory() {
+        const loaded = await fetchHistoryPage(false);
+        if (loaded === 0) { showEmptyMode(); return; }
+        scrollToBottomInstant();
+    }
+
+    async function fetchHistoryPage(prepend = false) {
+        if (!currentSessionId || !hasMoreHistory || isLoadingHistory) return 0;
+        isLoadingHistory = true;
+        let loader = null;
+        if (prepend) { loader = document.createElement('div'); loader.className = 'history-loader'; loader.innerHTML = '<span class="loader-dot"></span><span class="loader-dot"></span><span class="loader-dot"></span>'; chatContainer.insertBefore(loader, chatContainer.firstChild); }
+        if (prepend) { dbOffset = chatContainer.querySelectorAll('.message-group').length; }
+        let count = 0;
+        try {
+            const res = await fetch('/api/v1/history?offset=' + dbOffset + '&limit=' + PAGE_SIZE, { headers: { 'X-Session-ID': currentSessionId } });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const raw = await res.json();
+            if (!raw || !raw.length) { hasMoreHistory = false; return 0; }
+            if (raw.length < PAGE_SIZE) hasMoreHistory = false;
+            const msgs = raw.filter(m => !(m.role === 'user' && m.content === MAGIC_PROMPT));
+            count = raw.length; dbOffset += count;
+            if (!prepend) {
+                msgs.forEach(m => appendMessage(m.role === 'user' ? 'user' : 'assistant', m.content, m.sources || []));
+            } else {
+                const prevH = chatViewport.scrollHeight, prevTop = chatViewport.scrollTop;
+                [...msgs].reverse().forEach(m => prependMessage(m.role === 'user' ? 'user' : 'assistant', m.content, m.sources || []));
+                chatViewport.scrollTop = prevTop + (chatViewport.scrollHeight - prevH);
+            }
+        } catch(e) { console.error(e); hasMoreHistory = false; }
+        finally { isLoadingHistory = false; if (loader) loader.remove(); }
+        return count;
+    }
+
+    chatViewport.addEventListener('scroll', () => {
+        if (!hasMoreHistory || isLoadingHistory) return;
+        if (chatViewport.scrollTop <= 80) fetchHistoryPage(true);
+    });
+
+    function scrollToBottomInstant() { chatViewport.scrollTop = chatViewport.scrollHeight; }
+    function scrollToBottomIfNear()  { if (chatViewport.scrollHeight - chatViewport.scrollTop - chatViewport.clientHeight <= 120) chatViewport.scrollTop = chatViewport.scrollHeight; }
+
+    document.addEventListener('touchend', e => {
+        if (!e.target.closest('.citation-badge') && !e.target.closest('.citation-popover')) {
+            document.querySelectorAll('.citation-popover.visible').forEach(p => p.classList.remove('visible'));
+        }
+    }, { passive: true });
+
+    function initCitationPopovers(container) {
+        container.querySelectorAll('.citation-wrapper').forEach(wrapper => {
+            const popover = wrapper.querySelector('.citation-popover');
+            const badge  = wrapper.querySelector('.citation-badge');
+            const link   = popover ? popover.querySelector('.citation-url') : null;
+            if (!popover || !badge) return;
+            let hideTimer = null;
+
+            function repositionPopover() {
+                const badgeRect = badge.getBoundingClientRect();
+                const vw = window.innerWidth;
+                const margin = 10;
+
+                popover.style.visibility = 'hidden';
+                popover.style.display = 'flex';
+                const popW = popover.offsetWidth;
+                const popH = popover.offsetHeight;
+                popover.style.display = '';
+                popover.style.visibility = '';
+
+                const fixedTop = badgeRect.top - popH - 8;
+                const badgeCenterX = badgeRect.left + badgeRect.width / 2;
+                let left = badgeCenterX - popW / 2;
+                left = Math.max(margin, Math.min(left, vw - popW - margin));
+
+                popover.style.top  = fixedTop + 'px';
+                popover.style.left = left + 'px';
+                popover.style.transform = 'none';
+
+                const arrowLeft = Math.max(12, Math.min(badgeCenterX - left, popW - 12));
+                popover.style.setProperty('--arrow-left', arrowLeft + 'px');
+            }
+
+            function showPopover() {
+                clearTimeout(hideTimer);
+                document.querySelectorAll('.citation-popover.visible').forEach(p => {
+                    if (p !== popover) p.classList.remove('visible');
+                });
+                popover.classList.add('visible');
+                requestAnimationFrame(repositionPopover);
+            }
+            function hidePopover() {
+                hideTimer = setTimeout(() => popover.classList.remove('visible'), 200);
+            }
+
+            wrapper.addEventListener('mouseenter', showPopover);
+            wrapper.addEventListener('mouseleave', hidePopover);
+            popover.addEventListener('mouseenter', () => clearTimeout(hideTimer));
+            popover.addEventListener('mouseleave', hidePopover);
+
+            badge.addEventListener('touchend', e => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (popover.classList.contains('visible')) {
+                    popover.classList.remove('visible');
+                } else {
+                    showPopover();
+                }
+            });
+
+            if (link) {
+                link.addEventListener('touchend', e => {
+                    e.stopPropagation();
+                });
+            }
+        });
+    }
+
+
+    function processMarkdown(text, sources = []) {
+        let html = marked.parse(text);
+        html = html.replace(/<table/g,'<div class="table-wrapper"><table').replace(/<\/table>/g,'</table></div>');
+
+        html = html.replace(/\[(\d+)\]/g, (match, idStr) => {
+            const id = parseInt(idStr, 10);
+            const source = sources.find(s => s.id === id);
+
+            if (source && source.type === 'web') {
+                const safeTitle = (source.title || 'Источник').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+                const safeUrl = source.url.replace(/"/g,'&quot;');
+                return `<span class="citation-wrapper"><sup class="citation-badge">${id}</sup><span class="citation-popover"><span class="citation-title">${safeTitle}</span><a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="citation-url">${safeUrl}</a></span></span>`;
+            }
+            return match;
+        });
+
+        return DOMPurify.sanitize(html, {
+            ADD_ATTR: ['target', 'rel'],
+            ADD_TAGS: ['sup'],
+            FORCE_BODY: false
+        });
+    }
+
+    function appendMessage(role, text, sources = []) {
+        showChatMode();
+        const group = document.createElement('div');
+        group.className = 'message-group ' + role;
+        const content = document.createElement('div');
+        if (role === 'user') {
+            content.className = 'msg-bubble-user';
+            content.textContent = text;
+        } else {
+            content.className = 'msg-content-assistant';
+            content.innerHTML = processMarkdown(text, sources);
+        }
+        group.appendChild(content);
+        chatContainer.appendChild(group);
+        if (role === 'assistant') initCitationPopovers(content);
+        return content;
+    }
+
+    function prependMessage(role, text, sources = []) {
+        const group = document.createElement('div');
+        group.className = 'message-group ' + role;
+        const content = document.createElement('div');
+        if (role === 'user') {
+            content.className = 'msg-bubble-user';
+            content.textContent = text;
+        } else {
+            content.className = 'msg-content-assistant';
+            content.innerHTML = processMarkdown(text, sources);
+        }
+        group.appendChild(content);
+        chatContainer.insertBefore(group, chatContainer.firstChild);
+        if (role === 'assistant') initCitationPopovers(content);
+    }
+
+    queryInput.addEventListener('input', function() {
+        this.style.height = 'auto'; this.style.height = this.scrollHeight + 'px';
+        charCounter.textContent = this.value.length + ' / 1000';
+    });
+
+    queryInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!isStreaming) askQuestion(); }
+    });
+
+    document.addEventListener('keydown', e => {
+        const tag = document.activeElement ? document.activeElement.tagName : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable)) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (['Tab','Escape','CapsLock','Shift','Control','Alt','Meta','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown','Insert'].includes(e.key) || e.key.startsWith('F')) return;
+        if (document.querySelector('.modal-overlay[style*="flex"]')) return;
+        queryInput.focus();
+    });
+
+    sendBtn.addEventListener('click', () => { if (isStreaming) { if (abortController) abortController.abort(); } else askQuestion(); });
+    document.getElementById('brandBtn').addEventListener('click', resetSession);
+    document.getElementById('newChatBtn').addEventListener('click', resetSession);
+
+    function setUIState(streaming) {
+        isStreaming = streaming;
+        queryInput.readOnly = streaming;
+        queryInput.style.opacity = streaming ? '0.5' : '1';
+
+        if (streaming) {
+            sendIcon.style.display = 'none';
+            stopIcon.style.display = 'block';
+            sendBtn.style.color = '#ff4444';
+            brandIcon.classList.add('glowing');
+        }
+        else {
+            sendIcon.style.display = 'block';
+            stopIcon.style.display = 'none';
+            sendBtn.style.color = 'inherit';
+            brandIcon.classList.remove('glowing');
+            queryInput.readOnly = false;
+            queryInput.style.opacity = '1';
+            queryInput.focus();
+        }
+    }
+
+    function generateUUID() {
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+        return '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c =>
+            (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16)
+        );
+    }
+
+    async function askQuestion(hiddenQuery) {
+        const textToSend = hiddenQuery || queryInput.value.trim();
+        if (!textToSend || isStreaming) return;
+        setUIState(true);
+
+        if (!hiddenQuery) { appendMessage('user', textToSend); queryInput.value = ''; queryInput.style.height = 'auto'; charCounter.textContent = '0 / 1000'; scrollToBottomInstant(); }
+        else if (hiddenQuery !== MAGIC_PROMPT) { appendMessage('user', hiddenQuery); scrollToBottomInstant(); }
+
+        const assistantDiv = appendMessage('assistant', '');
+        assistantDiv.innerHTML = '<div class="status-action"><div class="status-spinner"></div><span class="action-text">Устанавливаю соединение...</span></div>';
+
+        let accumulated = '';
+        let sseBuffer = '';
+        let hasChunks = false;
+        let currentSources = [];
+
+        abortController = new AbortController();
+        const fetchSignal = abortController.signal;
+        try {
+            if (!currentSessionId) { currentSessionId = generateUUID(); localStorage.setItem(STORAGE_KEY, currentSessionId); }
+            const response = await fetch('/api/v1/ask', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Session-ID': currentSessionId },
+                body: JSON.stringify({ query: textToSend }),
+                signal: fetchSignal,
+                keepalive: false,
+                cache: 'no-store'
+            });
+            if (!response.ok) {
+                const errText = await response.text().catch(() => '');
+                throw new Error('HTTP ' + response.status + (errText ? ': ' + errText.slice(0, 200) : ''));
+            }
+            const sID = response.headers.get('X-Session-ID');
+            if (sID && sID !== currentSessionId) { currentSessionId = sID; localStorage.setItem(STORAGE_KEY, sID); }
+
+            const processSSEChunk = (text) => {
+                sseBuffer += text;
+                const parts = sseBuffer.split('\n\n');
+                sseBuffer = parts.pop();
+                for (const part of parts) {
+                    const line = part.trim();
+                    if (!line.startsWith('data: ')) continue;
+                    try {
+                        const d = JSON.parse(line.substring(6));
+
+                        if (d.error) {
+                            hasChunks = true;
+                            assistantDiv.innerHTML = '<span style="color:#ef4444">Не удалось получить ответ. Попробуйте ещё раз.</span>';
+                        } else if (d.sources) {
+                            currentSources = d.sources;
+                        } else if (d.action && !hasChunks) {
+                            const actionSpan = assistantDiv.querySelector('.action-text');
+                            if (actionSpan) actionSpan.textContent = d.action;
+                        } else if (d.chunk) {
+                            hasChunks = true;
+                            accumulated += d.chunk;
+                            assistantDiv.innerHTML = processMarkdown(accumulated, currentSources);
+                            scrollToBottomIfNear();
+                        }
+                    } catch(e) {}
+                }
+            };
+
+            if (response.body && response.body.getReader) {
+                const reader = response.body.getReader(), decoder = new TextDecoder();
+                while (true) {
+                    const { done, value } = await reader.read(); if (done) break;
+                    processSSEChunk(decoder.decode(value, { stream: true }));
+                }
+            } else {
+                const text = await response.text();
+                processSSEChunk(text);
+            }
+            if (!hasChunks) {
+                assistantDiv.innerHTML = '<span style="color:#ef4444">Не удалось получить ответ. Попробуйте ещё раз.</span>';
+            } else {
+                initCitationPopovers(assistantDiv);
+            }
+        } catch(e) {
+            if (e.name === 'AbortError') {
+                assistantDiv.innerHTML = processMarkdown(accumulated + (accumulated ? '\n\n*[Генерация прервана]*' : '*[Отменено]*'));
+                initCitationPopovers(assistantDiv);
+            } else {
+                console.error('askQuestion error:', e);
+                assistantDiv.innerHTML = '<span style="color:#ef4444">Ошибка: ' + (e.message || String(e)) + '</span>';
+            }
+        } finally { setUIState(false); abortController = null; }
+    }
+
+    function resetSession() {
+        if (isStreaming && abortController) abortController.abort();
+        localStorage.removeItem(STORAGE_KEY); currentSessionId = null;
+        dbOffset = 0; hasMoreHistory = true; isLoadingHistory = false;
+        chatContainer.innerHTML = '';
+        showEmptyMode();
+        queryInput.focus();
+    }
+
+    document.getElementById('menuBtn').addEventListener('click', e => { e.stopPropagation(); document.getElementById('burgerDropdown').classList.toggle('show'); });
+    window.addEventListener('click', e => { if (!e.target.closest('#mainDropdown')) document.getElementById('burgerDropdown').classList.remove('show'); });
+    function closeDropdown() { document.getElementById('burgerDropdown').classList.remove('show'); }
+    document.getElementById('menuOpenTest').addEventListener('click',     () => { closeDropdown(); openTestModal(); });
+    document.getElementById('menuOpenTimeline').addEventListener('click', () => { closeDropdown(); openTimelineModal(); });
+    document.getElementById('menuOpenScores').addEventListener('click',   () => { closeDropdown(); openScoresModal(); });
+
+    let testMatrix = [], currentDraft = {}, currentStep = 0;
+
+    async function openTestModal() {
+        document.getElementById('testModal').style.display = 'flex';
+        localStorage.setItem(MODAL_OPEN_KEY, 'true');
+        const saved = localStorage.getItem(DRAFT_KEY);
+        if (saved) { try { currentDraft = JSON.parse(saved); } catch { currentDraft = {}; } }
+        if (!testMatrix.length) { try { const r = await fetch('/api/v1/test/config'); testMatrix = await r.json(); } catch(e) { console.error(e); } }
+        const savedStep = localStorage.getItem(STEP_KEY);
+        if (savedStep !== null) { currentStep = Math.min(parseInt(savedStep,10), Math.max(0, testMatrix.length-1)); }
+        else { currentStep = 0; for (let i=0;i<testMatrix.length;i++) { if (!currentDraft[testMatrix[i].id]) { currentStep=i; break; } } }
+        renderTest();
+    }
+    function closeTestModal() { document.getElementById('testModal').style.display = 'none'; localStorage.setItem(MODAL_OPEN_KEY,'false'); }
+    document.getElementById('closeTestBtn').addEventListener('click', closeTestModal);
+
+    function renderTest() {
+        if (!testMatrix.length) return;
+        const q = testMatrix[currentStep];
+        const hasAns = !!currentDraft[q.id], isLast = currentStep === testMatrix.length-1;
+        const pct = (currentStep + (hasAns && isLast ? 1 : 0)) / testMatrix.length * 100;
+        document.getElementById('testProgressText').textContent = 'Вопрос ' + (currentStep+1) + ' из ' + testMatrix.length;
+        document.getElementById('testProgressFill').style.width = pct + '%';
+        document.getElementById('testForm').innerHTML = '<div class="test-question"><div class="test-question-title">' + q.text + '</div>' +
+            q.options.map(opt => '<label class="test-option"><input type="radio" name="' + q.id + '" value="' + opt.id + '"' + (currentDraft[q.id]===opt.id?' checked':'') + ' onchange="onTestSelect(\'' + q.id + '\',\'' + opt.id + '\')">' + opt.text + '</label>').join('') + '</div>';
+        document.getElementById('prevTestBtn').style.visibility = currentStep > 0 ? 'visible' : 'hidden';
+        document.getElementById('nextTestBtn').style.display   = isLast ? 'none' : 'block';
+        document.getElementById('submitTestBtn').style.display = isLast ? 'block' : 'none';
+        document.getElementById('nextTestBtn').disabled   = !hasAns;
+        document.getElementById('submitTestBtn').disabled = !hasAns;
+    }
+
+    function onTestSelect(qId, optId) {
+        currentDraft[qId] = optId; localStorage.setItem(DRAFT_KEY, JSON.stringify(currentDraft)); renderTest();
+    }
+    document.getElementById('prevTestBtn').addEventListener('click', () => { if (currentStep>0) { currentStep--; localStorage.setItem(STEP_KEY,currentStep); renderTest(); } });
+    document.getElementById('nextTestBtn').addEventListener('click', () => { if (currentStep<testMatrix.length-1) { currentStep++; localStorage.setItem(STEP_KEY,currentStep); renderTest(); } });
+    document.getElementById('submitTestBtn').addEventListener('click', submitTest);
+
+    async function submitTest() {
+        const btn = document.getElementById('submitTestBtn'); btn.disabled=true; btn.textContent='Отправка...';
+        try {
+            const r = await fetch('/api/v1/test/submit', { method:'POST', headers:{'Content-Type':'application/json','X-Session-ID':currentSessionId||''}, body:JSON.stringify({answers:currentDraft}) });
+            if (!r.ok) throw new Error('failed');
+            const sID = r.headers.get('X-Session-ID'); if (sID) { currentSessionId=sID; localStorage.setItem(STORAGE_KEY,sID); }
+            localStorage.removeItem(DRAFT_KEY); localStorage.removeItem(STEP_KEY); localStorage.setItem(MODAL_OPEN_KEY,'false'); currentDraft={};
+            closeTestModal(); askQuestion(MAGIC_PROMPT);
+        } catch(e) { console.error(e); alert('Ошибка при сохранении теста. Попробуйте еще раз.'); btn.disabled=false; }
+        finally { btn.textContent='Отправить'; }
+    }
+
+    document.getElementById('closeTimelineBtn').addEventListener('click', () => { document.getElementById('timelineModal').style.display='none'; });
+    function openTimelineModal() { document.getElementById('timelineModal').style.display='flex'; fetchTimeline(); }
+    async function fetchTimeline() {
+        const list = document.getElementById('timelineList'); list.innerHTML='<p>Загрузка...</p>';
+        try {
+            const res = await fetch('/api/v1/roadmap'); if (!res.ok) throw new Error('HTTP '+res.status);
+            const dates = await res.json();
+            if (!dates||!dates.length) { list.innerHTML='<p>Нет запланированных событий.</p>'; return; }
+            list.innerHTML = '<div class="timeline-list" tabindex="0" role="region" aria-label="Таймлайн событий">' +
+                dates.map(d=>'<div class="timeline-item"><div class="timeline-dot"></div><div class="timeline-content"><div class="timeline-date">'+d.event_date+'</div><div class="timeline-title">'+d.title+'</div><div class="timeline-desc">'+(d.description||'')+'</div></div></div>').join('') + '</div>';
+            const tl = list.querySelector('.timeline-list');
+            tl.addEventListener('wheel', e => { if (e.deltaY!==0) { e.preventDefault(); tl.scrollLeft+=e.deltaY*3; } }, {passive:false});
+        } catch(e) { console.error(e); list.innerHTML='<p>Ошибка при загрузке данных.</p>'; }
+    }
+
+    const S = { mode:'yearly', timeScale:'hourly', yearlyData:null, hourlyData:null, programs:[], activeProgram:null, loading:true, error:false, lastUpdated:null, refreshing:false, refreshTimer:null };
+    const stopRefresh  = () => { if (S.refreshTimer) { clearInterval(S.refreshTimer); S.refreshTimer=null; } };
+    const startRefresh = () => { stopRefresh(); S.refreshTimer=setInterval(()=>loadScoresTS(true),60000); };
+
+    document.getElementById('closeScoresBtn').addEventListener('click', () => { document.getElementById('scoresModal').style.display='none'; stopRefresh(); });
+
+    async function openScoresModal() {
+        document.getElementById('scoresModal').style.display='flex';
+        S.mode='yearly'; S.timeScale='hourly'; S.loading=true; S.error=false;
+        renderScores(); await loadScoresYearly();
+    }
+    async function loadScoresYearly() {
+        S.loading=true; S.error=false;
+        try { const r=await fetch('/api/v1/scores/yearly'); if (!r.ok) throw new Error('HTTP '+r.status); const rows=await r.json(); S.yearlyData=groupYearly(rows); S.programs=Object.keys(S.yearlyData); if (!S.activeProgram&&S.programs.length) S.activeProgram=S.programs[0]; S.lastUpdated=new Date(); }
+        catch(e) { console.error(e); S.error=true; } finally { S.loading=false; } renderScores();
+    }
+
+    async function loadScoresTS(silent) {
+        if (!silent) { S.loading=true; S.error=false; } else S.refreshing=true;
+        try {
+            const yr=new Date().getFullYear();
+            const r=await fetch('/api/v1/scores/timeseries?year='+yr+'&scale=hourly'); if (!r.ok) throw new Error('HTTP '+r.status);
+            const rows=await r.json(), data=groupTS(rows);
+            S.hourlyData=data;
+            const hp=Object.keys(data); if (hp.length&&!hp.includes(S.activeProgram)) S.activeProgram=hp[0];
+            S.lastUpdated=new Date();
+        } catch(e) { console.error(e); if (!silent) S.error=true; } finally { S.loading=false; S.refreshing=false; }
+        renderScores();
+        const sb=document.getElementById('scoresScrollBox'); if (sb) sb.scrollLeft=sb.scrollWidth;
+    }
+
+    function groupYearly(rows) { const m={}; for (const r of rows) { if (!m[r.program]) m[r.program]={years:[],budget:[],paid:[]}; m[r.program].years.push(r.year); m[r.program].budget.push(r.budget_min??null); m[r.program].paid.push(r.paid_min??null); } return m; }
+    function groupTS(rows) { const m={}; for (const r of rows) { if (!m[r.program]) m[r.program]={times:[],budget:[],paid:[]}; m[r.program].times.push(new Date(r.recorded_at)); m[r.program].budget.push(r.budget_min??null); m[r.program].paid.push(r.paid_min??null); } return m; }
+
+    function getCurrentData() {
+        const {mode,activeProgram,yearlyData,hourlyData}=S;
+        if (!activeProgram) return null;
+        if (mode==='yearly'&&yearlyData) { const d=yearlyData[activeProgram]; if (!d) return null; return {labels:d.years.map(String),budget:d.budget,paid:d.paid}; }
+        if (mode==='hourly') {
+            if (!hourlyData) return null;
+            const d=hourlyData[activeProgram];
+            if (!d) return null;
+            return {labels:d.times,budget:d.budget,paid:d.paid};
+        }
+        return null;
+    }
+
+    const fmtHour = dt => dt.toLocaleString('ru-RU',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+    const fmtDay  = dt => dt.toLocaleString('ru-RU',{day:'numeric',month:'short'});
+    const fmtWeek = dt => { const e=new Date(dt); e.setDate(e.getDate()+6); return fmtDay(dt)+'\u2013'+fmtDay(e); };
+    const fmtTime = dt => dt?dt.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
+
+    const YEARLY_W=480,H=240,H_H=285,PAD_Y={top:32,right:20,bottom:36,left:44},PAD_H={top:16,right:24,bottom:88,left:44};
+    const PW_BY_SCALE={hourly:80,daily:10,weekly:3};
+
+    function buildChart(data,isH) {
+        const empty={budgetPath:'',paidPath:'',xTicks:[],yTicks:[],dots:{budget:[],paid:[]},valueLbls:{budget:[],paid:[]},W:YEARLY_W};
+        if (!data) return empty;
+        const {labels,budget,paid}=data;
+        const allV=[...budget,...paid].filter(v=>v!==null);
+        if (!allV.length) return empty;
+        const PAD=isH?PAD_H:PAD_Y, h=isH?H_H:H, n=labels.length;
+        const PW=isH?(PW_BY_SCALE[S.timeScale]||80):80;
+        const W=isH?PAD_H.left+Math.max(n-1,1)*PW+PAD_H.right:YEARLY_W;
+        const CW=W-PAD.left-PAD.right, CH=h-PAD.top-PAD.bottom;
+        const minV=Math.floor((Math.min(...allV)-10)/10)*10, maxV=Math.ceil((Math.max(...allV)+10)/10)*10, range=maxV-minV||1;
+        const xOf=i=>n===1?PAD.left+CW/2:PAD.left+(i/(n-1))*CW;
+        const yOf=v=>PAD.top+CH-((v-minV)/range)*CH;
+        const toPath=arr=>arr.map((v,i)=>v===null?null:(i===0||arr[i-1]===null?'M':'L')+xOf(i).toFixed(1)+','+yOf(v).toFixed(1)).filter(Boolean).join(' ');
+        const yStep=Math.round(range/4/10)*10||10, yTicks=[];
+        for (let v=minV;v<=maxV;v+=yStep) yTicks.push({v,y:yOf(v).toFixed(1)});
+        let xTicks=[];
+        if (isH) {
+            const scale=S.timeScale;
+            if (scale==='hourly') {
+                for (let i=0;i<n;i++) xTicks.push({label:fmtHour(labels[i]),x:xOf(i).toFixed(1)});
+            } else if (scale==='daily') {
+                let lastDay=null;
+                for (let i=0;i<n;i++) {
+                    const day=labels[i].toLocaleDateString('ru-RU');
+                    if (day!==lastDay) { xTicks.push({label:fmtDay(labels[i]),x:xOf(i).toFixed(1)}); lastDay=day; }
+                }
+            } else if (scale==='weekly') {
+                const isoWeek=d=>{ const t=new Date(d); t.setHours(0,0,0,0); t.setDate(t.getDate()-((t.getDay()+6)%7)); return t.toISOString().slice(0,10); };
+                let lastWk=null;
+                for (let i=0;i<n;i++) {
+                    const wk=isoWeek(labels[i]);
+                    if (wk!==lastWk) { xTicks.push({label:fmtWeek(labels[i]),x:xOf(i).toFixed(1)}); lastWk=wk; }
+                }
+            }
+        } else {
+            const MAX_X=8, step=Math.ceil(n/MAX_X);
+            for (let i=0;i<n;i+=step) xTicks.push({label:labels[i],x:xOf(i).toFixed(1)});
+            if (n>1&&(n-1)%step!==0) xTicks.push({label:labels[n-1],x:xOf(n-1).toFixed(1)});
+        }
+        const dotLabel=isH?i=>fmtHour(labels[i]):i=>labels[i];
+        const vl={budget:budget.map((v,i)=>v!==null?{x:xOf(i),y:yOf(v),v}:null).filter(Boolean),paid:paid.map((v,i)=>v!==null?{x:xOf(i),y:yOf(v),v}:null).filter(Boolean)};
+        return {budgetPath:toPath(budget),paidPath:toPath(paid),W,xTicks,yTicks,dots:{budget:budget.map((v,i)=>v!==null?{x:xOf(i),y:yOf(v),v,label:dotLabel(i)}:null).filter(Boolean),paid:paid.map((v,i)=>v!==null?{x:xOf(i),y:yOf(v),v,label:dotLabel(i)}:null).filter(Boolean)},valueLbls:vl};
+    }
+
+    function renderScores() {
+        const body=document.getElementById('scoresBody');
+        if (S.loading) { body.innerHTML='<div class="state-msg">Загрузка данных...</div>'; return; }
+        if (S.error)   { body.innerHTML='<div class="state-msg state-error">Не удалось загрузить данные.</div>'; return; }
+        if (!S.programs.length) { body.innerHTML='<div class="state-msg">Данные пока не добавлены.</div>'; return; }
+        const {mode,timeScale,activeProgram,programs,refreshing,lastUpdated}=S;
+        const isH=mode==='hourly', data=getCurrentData(), chart=buildChart(data,isH), W=chart.W, svgH=isH?H_H:H, PAD=isH?PAD_H:PAD_Y;
+        const noData=!data||!data.labels.length;
+
+        const n_pts = data ? data.labels.length : 1;
+        const chartCW = W - PAD.left - PAD.right;
+        const actualSpacing = n_pts > 1 ? chartCW / (n_pts - 1) : chartCW;
+        const dotR = actualSpacing >= 14 ? 5 : actualSpacing >= 6 ? 3 : 0;
+        const dotStroke = dotR > 3 ? 2 : 1;
+        const chartFitsViewport = isH && W <= 480;
+
+        const overlayW=PAD_H.left+16;
+        const yAxisOverlay=(isH&&!chartFitsViewport)?'<div class="y-axis-fixed-overlay"><svg width="'+overlayW+'" height="'+H_H+'" viewBox="0 0 '+overlayW+' '+H_H+'">'+chart.yTicks.map(t=>'<line x1="'+(PAD_H.left-6)+'" y1="'+t.y+'" x2="'+PAD_H.left+'" y2="'+t.y+'" stroke="#9ca3af" stroke-width="1"/><text x="'+(PAD_H.left-8)+'" y="'+t.y+'" style="font:500 11px/1 Arial,sans-serif;fill:#4b5563;text-anchor:end;dominant-baseline:middle;">'+t.v+'</text>').join('')+'</svg></div>':'';
+
+        const svgContent=noData?'<div class="state-msg" style="padding:30px 0">'+(isH?'Снимков за этот год пока нет.':'Нет данных.')+'</div>':
+            '<div class="'+(isH&&!chartFitsViewport?'chart-scroll-box chart-scroll-active':'chart-scroll-box')+'" id="scoresScrollBox">' +
+            '<svg viewBox="0 0 '+W+' '+svgH+'" '+(isH&&!chartFitsViewport?'width="'+W+'" style="min-width:'+W+'px"':'width="100%"')+' height="'+svgH+'" role="img" aria-label="График проходных баллов">' +
+            chart.yTicks.map(t=>'<line x1="'+PAD.left+'" y1="'+t.y+'" x2="'+(W-PAD.right)+'" y2="'+t.y+'" class="grid-line"/><text x="'+(PAD.left-12)+'" y="'+t.y+'" style="font:500 11px/1 Arial,sans-serif;fill:#9a9a9a;text-anchor:end;dominant-baseline:middle;">'+t.v+'</text>').join('') +
+            chart.xTicks.map(t=>isH?'<text x="'+(parseFloat(t.x)+6)+'" y="'+(H_H-PAD_H.bottom+14)+'" style="font:500 11px/1 Arial,sans-serif;fill:#9a9a9a;text-anchor:end;" transform="rotate(-45,'+(parseFloat(t.x)+6)+','+(H_H-PAD_H.bottom+14)+')">'+t.label+'</text>':
+                '<text x="'+t.x+'" y="'+(H-PAD_Y.bottom+18)+'" style="font:500 12px/1 Arial,sans-serif;fill:#9a9a9a;text-anchor:middle;dominant-baseline:hanging;">'+t.label+'</text>').join('') +
+            '<path d="'+chart.paidPath+'"   stroke="#9ca3af" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+            '<path d="'+chart.budgetPath+'" stroke="#111827" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+            (dotR>0?chart.dots.paid.map(d=>'<circle cx="'+d.x+'" cy="'+d.y+'" r="'+dotR+'" fill="#9ca3af" stroke="#fff" stroke-width="'+dotStroke+'" style="cursor:crosshair" class="sdot" data-kind="Платное" data-v="'+d.v+'" data-label="'+d.label.replace(/"/g,'&quot;')+'"/>').join(''):'') +
+            (dotR>0?chart.dots.budget.map(d=>'<circle cx="'+d.x+'" cy="'+d.y+'" r="'+dotR+'" fill="#111827" stroke="#fff" stroke-width="'+dotStroke+'" style="cursor:crosshair" class="sdot" data-kind="Бюджет" data-v="'+d.v+'" data-label="'+d.label.replace(/"/g,'&quot;')+'"/>').join(''):'') +
+            (!isH?chart.valueLbls.budget.map(l=>'<text x="'+l.x+'" y="'+(l.y-9)+'" style="font:600 10px/1 Arial,sans-serif;fill:#111827;text-anchor:middle;">'+l.v+'</text>').join(''):'') +
+            (!isH?chart.valueLbls.paid.map(l=>'<text x="'+l.x+'" y="'+(l.y-9)+'" style="font:600 10px/1 Arial,sans-serif;fill:#9ca3af;text-anchor:middle;">'+l.v+'</text>').join(''):'') +
+            '</svg></div>' + yAxisOverlay + '<div class="html-tip" id="scoresTooltip"></div>';
+
+        let summaryHTML='';
+        if (data&&data.labels.length) {
+            const last=data.labels.length-1, bVal=data.budget[last], pVal=data.paid[last];
+            const bDiff=(last>0&&bVal!==null&&data.budget[last-1]!==null)?bVal-data.budget[last-1]:null;
+            const pDiff=(last>0&&pVal!==null&&data.paid[last-1]!==null)?pVal-data.paid[last-1]:null;
+            const dHTML=(d,m)=>d===null?'':'<div class="summary-delta'+(d>0?' delta-up':d<0?' delta-down':'')+'">'+(d>0?'▲':d<0?'▼':'→')+' '+Math.abs(d)+' '+(m==='yearly'?'к прошлому году':'к предыдущему снимку')+'</div>';
+            const ts=isH?'<span class="summary-ts">'+fmtHour(data.labels[last])+'</span>':'';
+            summaryHTML='<div class="summary-row"><div class="summary-card"><div class="summary-label">Бюджет '+ts+'</div><div class="summary-value budget-value">'+(bVal??'—')+'</div>'+dHTML(bDiff,mode)+'</div><div class="summary-card"><div class="summary-label">Платное '+ts+'</div><div class="summary-value paid-value">'+(pVal??'—')+'</div>'+dHTML(pDiff,mode)+'</div></div>';
+        }
+
+        body.innerHTML =
+            '<div class="mode-switcher"><button class="mode-btn'+(mode==='yearly'?' active':'')+'" id="modeYearly">По годам</button><button class="mode-btn'+(mode==='hourly'?' active':'')+'" id="modeHourly">Текущая кампания'+(refreshing?'<span class="refresh-dot"></span>':'')+'</button></div>' +
+            (isH?'<div class="scale-switcher"><button class="scale-btn'+(timeScale==='hourly'?' active':'')+'" data-scale="hourly">Час</button><button class="scale-btn'+(timeScale==='daily'?' active':'')+'" data-scale="daily">День</button><button class="scale-btn'+(timeScale==='weekly'?' active':'')+'" data-scale="weekly">Неделя</button></div>':'') +
+            '<div class="scores-tabs">'+programs.map(p=>'<button class="scores-tab'+(p===activeProgram?' active':'')+'" data-program="'+p+'" title="'+p+'">'+shortName(p)+'</button>').join('')+'</div>' +
+            '<div class="program-title">'+activeProgram+'</div>' +
+            '<div class="legend-row"><div class="legend"><span class="legend-dot budget-dot-color"></span>Бюджет<span class="legend-dot paid-dot-color"></span>Платное</div>'+(isH&&lastUpdated?'<span class="updated-at">обновлено в '+fmtTime(lastUpdated)+'</span>':'')+'</div>' +
+            '<div class="chart-wrap" id="scoresChartWrap">'+svgContent+'</div>' +
+            summaryHTML;
+
+        document.getElementById('modeYearly')?.addEventListener('click', async()=>{ S.mode='yearly'; stopRefresh(); renderScores(); if (!S.yearlyData) await loadScoresYearly(); else renderScores(); });
+        document.getElementById('modeHourly')?.addEventListener('click', async()=>{ S.mode='hourly'; startRefresh(); if (!S.hourlyData) await loadScoresTS(); else renderScores(); const sb=document.getElementById('scoresScrollBox'); if (sb) sb.scrollLeft=sb.scrollWidth; });
+        body.querySelectorAll('.scale-btn').forEach(b=>b.addEventListener('click',()=>{ S.timeScale=b.dataset.scale; renderScores(); const sb=document.getElementById('scoresScrollBox'); if (sb) sb.scrollLeft=sb.scrollWidth; }));
+        body.querySelectorAll('.scores-tab').forEach(b=>b.addEventListener('click',()=>{ S.activeProgram=b.dataset.program; renderScores(); const sb=document.getElementById('scoresScrollBox'); if (isH&&sb) sb.scrollLeft=sb.scrollWidth; }));
+
+        const cw=document.getElementById('scoresChartWrap'), sb=document.getElementById('scoresScrollBox');
+        if (cw) {
+            cw.querySelectorAll('.sdot').forEach(dot=>{
+                dot.addEventListener('mouseenter',e=>{
+                    const rect=cw.getBoundingClientRect(); let x=e.clientX-rect.left, y=e.clientY-rect.top-52;
+                    if (y<4) y=e.clientY-rect.top+14;
+                    x=Math.max(84,Math.min(x,rect.width-84));
+                    const tip=document.getElementById('scoresTooltip');
+                    if (tip) { tip.style.display='block'; tip.style.left=x+'px'; tip.style.top=Math.max(y,4)+'px'; tip.innerHTML='<div class="html-tip-main">'+dot.dataset.kind+': '+dot.dataset.v+'</div><div class="html-tip-sub">'+dot.dataset.label+'</div>'; }
+                });
+                dot.addEventListener('mouseleave',()=>{ const t=document.getElementById('scoresTooltip'); if(t) t.style.display='none'; });
+            });
+            if (isH&&sb) sb.addEventListener('wheel',e=>{ if (Math.abs(e.deltaX)>Math.abs(e.deltaY)) return; e.preventDefault(); sb.scrollLeft+=e.deltaY; },{passive:false});
+        }
+    }
+</script>
+</body>
+</html>

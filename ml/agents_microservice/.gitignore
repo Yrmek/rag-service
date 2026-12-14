@@ -1,0 +1,7 @@
+*.idea
+*.env
+*.venv
+*.txt
+merge_code.py
+seed_db.py
+*.log
